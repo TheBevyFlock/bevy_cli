@@ -66,6 +66,8 @@ pub static MESSAGES: PathLookup = type_path!(bevy_ecs::message::Messages);
 pub static MUT_UNTYPED: PathLookup = type_path!(bevy_ecs::change_detection::params::MutUntyped);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/change_detection/params.rs#L1018>
 pub static MUT: PathLookup = type_path!(bevy_ecs::change_detection::params::Mut);
+/// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/change_detection/params.rs#L677>
+pub static NON_SEND: PathLookup = type_path!(bevy_ecs::change_detection::params::NonSend);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/change_detection/params.rs#L707>
 pub static NON_SEND_MUT: PathLookup = type_path!(bevy_ecs::change_detection::params::NonSendMut);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/query/filter.rs#L370>
@@ -94,6 +96,8 @@ pub static RELATED_SPAWNER: PathLookup =
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/relationship/related_methods.rs#L611>
 pub static RELATED_SPAWNER_COMMANDS: PathLookup =
     type_path!(bevy_ecs::relationship::related_methods::RelatedSpawnerCommands);
+/// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/change_detection/params.rs#L543>
+pub static RES: PathLookup = type_path!(bevy_ecs::change_detection::params::Res);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/change_detection/params.rs#L618>
 pub static RES_MUT: PathLookup = type_path!(bevy_ecs::change_detection::params::ResMut);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/resource.rs#L87>

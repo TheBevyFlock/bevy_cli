@@ -278,10 +278,62 @@ impl<'tcx> QueryAccess<'tcx> {
     }
 }
 
+/// A resource accessed by `Res`, `ResMut`, `NonSend`, or `NonSendMut`.
+#[derive(Debug)]
+pub struct ResourceAccess<'tcx> {
+    pub ty: Ty<'tcx>,
+    pub access: Access,
+    /// True for `NonSend` and `NonSendMut`, which are stored separately from other resources.
+    pub non_send: bool,
+}
+
+impl<'tcx> ResourceAccess<'tcx> {
+    /// Creates a [`ResourceAccess`] from a `Res`, `ResMut`, `NonSend`, or `NonSendMut` type.
+    fn from_resource_ty(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<Self> {
+        let (access, non_send) = if crate::paths::RES.matches_ty(cx, ty) {
+            (Access::Read, false)
+        } else if crate::paths::RES_MUT.matches_ty(cx, ty) {
+            (Access::Write, false)
+        } else if crate::paths::NON_SEND.matches_ty(cx, ty) {
+            (Access::Read, true)
+        } else if crate::paths::NON_SEND_MUT.matches_ty(cx, ty) {
+            (Access::Write, true)
+        } else {
+            return None;
+        };
+
+        Some(Self {
+            ty: first_type_arg(ty)?,
+            access,
+            non_send,
+        })
+    }
+
+    /// Returns true if both parameters access the same resource, and at least one writes to it.
+    pub fn conflicts_with(&self, other: &Self) -> bool {
+        self.ty == other.ty
+            && self.non_send == other.non_send
+            && self.access.conflicts(other.access)
+    }
+
+    /// Returns the name of the system parameter type, such as `ResMut<T>`.
+    pub fn param_ty_name(&self) -> String {
+        let param = match (self.non_send, self.access) {
+            (false, Access::Read) => "Res",
+            (false, Access::Write) => "ResMut",
+            (true, Access::Read) => "NonSend",
+            (true, Access::Write) => "NonSendMut",
+        };
+
+        format!("{param}<{}>", short_ty_name(self.ty))
+    }
+}
+
 /// The kind of data a system parameter accesses.
 #[derive(Debug)]
 pub enum ParamKind<'tcx> {
     Query(QueryAccess<'tcx>),
+    Resource(ResourceAccess<'tcx>),
 }
 
 /// A system parameter, and the data it accesses.
@@ -404,6 +456,13 @@ fn add_param<'tcx>(
             span,
             query_hir_ty: None,
             kind: ParamKind::Query(query),
+        });
+    } else if let Some(resource) = ResourceAccess::from_resource_ty(cx, ty) {
+        params.push(SystemParamAccess {
+            name,
+            span,
+            query_hir_ty: None,
+            kind: ParamKind::Resource(resource),
         });
     } else if let TyKind::Tuple(items) = ty.kind() {
         for (index, item) in items.iter().enumerate() {

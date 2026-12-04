@@ -1,0 +1,73 @@
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:49:5
+   |
+46 |     _a: Res<R>,
+   |     ---------- resource also accessed here
+...
+49 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: remove `_a`, as `ResMut<R>` can also read the resource
+note: the lint level is defined here
+  --> tests/ui/resource_conflict/basic.rs:6:9
+   |
+ 6 | #![deny(bevy::resource_conflict)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:57:5
+   |
+54 |     _a: ResMut<R>,
+   |     ------------- resource also accessed here
+...
+57 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: remove one of the `ResMut<R>` parameters
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:69:5
+   |
+66 |     _a: Option<Res<R>>,
+   |     ------------------ resource also accessed here
+...
+69 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: remove `_a`, as `ResMut<R>` can also read the resource
+
+error: `_b` accesses resource `N` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:77:5
+   |
+74 |     _a: NonSendMut<N>,
+   |     ----------------- resource also accessed here
+...
+77 |     _b: NonSend<N>,
+   |     ^^^^^^^^^^^^^^
+   |
+   = help: remove `_b`, as `NonSendMut<N>` can also read the resource
+
+error: `_b` accesses resource `R` in a way that conflicts with `_params.r`
+  --> tests/ui/resource_conflict/basic.rs:89:5
+   |
+86 |     _params: Params,
+   |     --------------- resource also accessed here
+...
+89 |     _b: Res<R>,
+   |     ^^^^^^^^^^
+   |
+   = help: remove `_b`, as `ResMut<R>` can also read the resource
+
+error: `_b` accesses resource `Time` in a way that conflicts with `_a`
+   --> tests/ui/resource_conflict/basic.rs:101:5
+    |
+ 98 |     _a: Res<Time>,
+    |     ------------- resource also accessed here
+...
+101 |     _b: ResMut<Time>,
+    |     ^^^^^^^^^^^^^^^^
+    |
+    = help: remove `_a`, as `ResMut<Time>` can also read the resource
+
+error: aborting due to 6 previous errors
+

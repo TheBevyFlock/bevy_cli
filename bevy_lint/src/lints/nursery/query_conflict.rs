@@ -111,9 +111,9 @@ impl<'tcx> LateLintPass<'tcx> for QueryConflict {
 
         let queries: Vec<_> = params
             .iter()
-            .map(|param| {
-                let ParamKind::Query(query) = &param.kind;
-                (param, query)
+            .filter_map(|param| match &param.kind {
+                ParamKind::Query(query) => Some((param, query)),
+                ParamKind::Resource(_) => None,
             })
             .collect();
 
