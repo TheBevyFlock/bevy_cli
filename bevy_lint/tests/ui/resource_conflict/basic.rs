@@ -15,6 +15,9 @@ struct S;
 
 struct N;
 
+#[derive(Message)]
+struct M;
+
 #[derive(SystemParam)]
 struct Params<'w> {
     r: ResMut<'w, R>,
@@ -37,6 +40,7 @@ fn main() {
                 exclusive,
                 exclusive_with_local,
                 external_resource,
+                messages,
             ),
         )
         .run();
@@ -80,6 +84,7 @@ fn non_send(
 
 fn non_send_read_read(_a: NonSend<N>, _b: NonSend<N>) {}
 
+// This may conflict in Bevy, but `NonSend` is deliberately not checked against `Res` and `ResMut`.
 fn send_and_non_send(_a: NonSend<R>, _b: ResMut<R>) {}
 
 fn system_param(
@@ -99,5 +104,14 @@ fn external_resource(
     //~| HELP: remove `_a`, as `ResMut<Time>` can also read the resource
     //~v ERROR: `_b` accesses resource `Time` in a way that conflicts with `_a`
     _b: ResMut<Time>,
+) {
+}
+
+// Bevy's own system parameters are reported by their outer name, as their fields are private.
+fn messages(
+    _reader: MessageReader<M>,
+    //~| HELP: use a `ParamSet` to access these parameters one at a time
+    //~v ERROR: `_writer` accesses resource `Messages<M>` in a way that conflicts with `_reader`
+    _writer: MessageWriter<M>,
 ) {
 }

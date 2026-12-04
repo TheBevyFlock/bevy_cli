@@ -394,7 +394,8 @@ impl<'tcx> QueryAccess<'tcx> {
     /// the resource in a way that conflicts with it.
     ///
     /// Resources are stored as components on their own entities, which are marked with the
-    /// `IsResource` component.
+    /// `IsResource` component. Like Bevy, a query is only considered disjoint from a resource if
+    /// every filter set excludes `IsResource`; `Without<T>` is not enough.
     ///
     /// `NonSend` resources are not checked, as how Bevy stores them is less certain.
     pub fn conflicts_with_resource(
@@ -409,7 +410,7 @@ impl<'tcx> QueryAccess<'tcx> {
         let excludes_resources = self.filter_sets.iter().all(|set| {
             set.without
                 .iter()
-                .any(|&ty| ty == resource.ty || crate::paths::IS_RESOURCE.matches_ty(cx, ty))
+                .any(|&ty| crate::paths::IS_RESOURCE.matches_ty(cx, ty))
         });
 
         if excludes_resources {
@@ -518,8 +519,12 @@ pub struct SystemParamAccess<'tcx> {
     /// The name of the parameter, as written in the function signature.
     ///
     /// For parameters nested within a tuple or `#[derive(SystemParam)]` struct, this is the path
-    /// to the nested parameter, such as `params.query`.
+    /// to the nested parameter, such as `params.query`. Fields of system parameters defined in
+    /// other crates are private, so those are named after the outer parameter instead.
     pub name: String,
+    /// False if this parameter is a field of a system parameter defined in another crate, such as
+    /// the `Res<Messages<M>>` within `MessageReader<M>`, which the user cannot edit.
+    pub editable: bool,
     /// The span of the entire function parameter, including its pattern and type.
     pub span: Span,
     /// The type as written in the function signature, if it is a query that is not nested within
@@ -616,7 +621,7 @@ pub fn collect_system_params<'tcx>(
         };
 
         let first_new = params.len();
-        add_param(cx, ty, name, param.span, &mut params);
+        add_param(cx, ty, name, true, param.span, &mut params);
 
         if params.len() == first_new + 1 && is_query_path(cx, hir_ty) {
             params[first_new].query_hir_ty = Some(hir_ty);
@@ -634,12 +639,14 @@ fn add_param<'tcx>(
     cx: &LateContext<'tcx>,
     ty: Ty<'tcx>,
     name: String,
+    editable: bool,
     span: Span,
     params: &mut Vec<SystemParamAccess<'tcx>>,
 ) {
     if let Some(query) = QueryAccess::from_query_ty(cx, ty) {
         params.push(SystemParamAccess {
             name,
+            editable,
             span,
             query_hir_ty: None,
             kind: ParamKind::Query(query),
@@ -647,25 +654,35 @@ fn add_param<'tcx>(
     } else if let Some(resource) = ResourceAccess::from_resource_ty(cx, ty) {
         params.push(SystemParamAccess {
             name,
+            editable,
             span,
             query_hir_ty: None,
             kind: ParamKind::Resource(resource),
         });
     } else if let TyKind::Tuple(items) = ty.kind() {
         for (index, item) in items.iter().enumerate() {
-            add_param(cx, item, format!("{name}.{index}"), span, params);
+            add_param(cx, item, format!("{name}.{index}"), editable, span, params);
         }
     } else if let Some(inner) = option_arg_ty(cx, ty) {
-        add_param(cx, inner, name, span, params);
+        add_param(cx, inner, name, editable, span, params);
     } else if let TyKind::Adt(adt, args) = ty.kind()
         && adt.is_struct()
         // `ParamSet` exists to allow conflicting parameters, so we must not look inside it.
         && !crate::paths::PARAM_SET.matches(cx, adt.did())
         && implements_trait_at(cx, ty, &crate::paths::SYSTEM_PARAM)
     {
+        let is_local = adt.did().is_local();
+
         for field in adt.all_fields() {
             let field_ty = field.ty(cx.tcx, args).skip_normalization();
-            add_param(cx, field_ty, format!("{name}.{}", field.name), span, params);
+
+            let field_name = if is_local {
+                format!("{name}.{}", field.name)
+            } else {
+                name.clone()
+            };
+
+            add_param(cx, field_ty, field_name, editable && is_local, span, params);
         }
     }
 }

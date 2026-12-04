@@ -18,32 +18,47 @@ help: add `Without<IsResource>` to `_a`
    |                        +++++++++++++++++++++
 
 error: `_b` accesses resource `R` in a way that conflicts with `_a`
-  --> tests/ui/resource_conflict/resource_entities.rs:51:5
+  --> tests/ui/resource_conflict/resource_entities.rs:49:5
    |
-49 |     _a: Query<EntityRef>,
-   |     -------------------- resource also accessed here
-50 |
-51 |     _b: ResMut<R>,
-   |     ^^^^^^^^^^^^^
+47 |     _a: Query<EntityMut, Without<R>>,
+   |     -------------------------------- resource also accessed here
+48 |
+49 |     _b: Res<R>,
+   |     ^^^^^^^^^^
    |
 help: add `Without<IsResource>` to `_a`
    |
-49 |     _a: Query<EntityRef, Without<IsResource>>,
-   |                        +++++++++++++++++++++
+47 -     _a: Query<EntityMut, Without<R>>,
+47 +     _a: Query<EntityMut, (Without<R>, Without<IsResource>)>,
+   |
 
 error: `_b` accesses resource `R` in a way that conflicts with `_a`
   --> tests/ui/resource_conflict/resource_entities.rs:59:5
    |
-56 |     _a: Res<R>,
+57 |     _a: Query<EntityRef>,
+   |     -------------------- resource also accessed here
+58 |
+59 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+help: add `Without<IsResource>` to `_a`
+   |
+57 |     _a: Query<EntityRef, Without<IsResource>>,
+   |                        +++++++++++++++++++++
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/resource_entities.rs:67:5
+   |
+64 |     _a: Res<R>,
    |     ---------- resource also accessed here
 ...
-59 |     _b: Query<&mut R>,
+67 |     _b: Query<&mut R>,
    |     ^^^^^^^^^^^^^^^^^
    |
 help: add `Without<IsResource>` to `_b`
    |
-59 |     _b: Query<&mut R, Without<IsResource>>,
+67 |     _b: Query<&mut R, Without<IsResource>>,
    |                     +++++++++++++++++++++
 
-error: aborting due to 3 previous errors
+error: aborting due to 4 previous errors
 

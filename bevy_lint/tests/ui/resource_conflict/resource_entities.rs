@@ -40,7 +40,15 @@ fn entity_mut(
 
 fn entity_mut_without_is_resource(_a: Query<EntityMut, Without<IsResource>>, _b: Res<R>) {}
 
-fn entity_mut_without_resource(_a: Query<EntityMut, Without<R>>, _b: Res<R>) {}
+// `Res<R>` only promises to access entities with `IsResource`, so `Without<R>` is not enough for
+// Bevy to prove these are disjoint.
+fn entity_mut_without_resource(
+    //~v HELP: add `Without<IsResource>` to `_a`
+    _a: Query<EntityMut, Without<R>>,
+    //~v ERROR: `_b` accesses resource `R` in a way that conflicts with `_a`
+    _b: Res<R>,
+) {
+}
 
 fn entity_ref(_a: Query<EntityRef>, _b: Res<R>) {}
 

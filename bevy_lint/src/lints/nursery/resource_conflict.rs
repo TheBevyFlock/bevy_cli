@@ -6,6 +6,11 @@
 //! because that would break Rust's aliasing rules. Because Bevy checks this when the system is
 //! initialized, breaking this rule compiles fine but panics at runtime with [error B0002].
 //!
+//! Resources are also stored as components on their own entities, which have the `IsResource`
+//! component. This means a query that may match those entities, such as `Query<EntityMut>`, also
+//! conflicts with `Res<T>` and `ResMut<T>`. Adding a `Without<IsResource>` filter to the query
+//! resolves this.
+//!
 //! This lint catches these conflicts while writing code, before the app is run.
 //!
 //! [error B0002]: https://bevy.org/learn/errors/b0002
@@ -15,9 +20,15 @@
 //! This lint checks every function whose parameters look like system parameters, so it may also
 //! lint functions that take resources by value but are never used as systems.
 //!
+//! Some conflicts will not be caught:
+//!
+//! - `NonSend<T>` and `NonSendMut<T>` are only checked against each other, not against `Res<T>`,
+//!   `ResMut<T>`, or queries.
+//! - Closures are skipped, as their parameter types are usually inferred rather than written.
+//!
 //! # Example
 //!
-//! ```
+//! ```should_panic
 //! # use bevy::prelude::*;
 //! #
 //! #[derive(Resource)]
@@ -27,6 +38,8 @@
 //! fn update_score(score: Res<Score>, mut score_mut: ResMut<Score>) {
 //!     score_mut.0 = score.0 + 1;
 //! }
+//! #
+//! # bevy::ecs::system::assert_is_system(update_score);
 //! ```
 //!
 //! Use instead:
@@ -41,6 +54,8 @@
 //! fn update_score(mut score: ResMut<Score>) {
 //!     score.0 += 1;
 //! }
+//! #
+//! # bevy::ecs::system::assert_is_system(update_score);
 //! ```
 
 use clippy_utils::diagnostics::span_lint_and_then;
@@ -173,6 +188,12 @@ fn resource_help(
     later: &SystemParamAccess<'_>,
     later_resource: &ResourceAccess<'_>,
 ) -> String {
+    // Removing a parameter is only possible if the user wrote it, rather than it being part of
+    // another crate's system parameter.
+    if !earlier.editable || !later.editable {
+        return "use a `ParamSet` to access these parameters one at a time".to_owned();
+    }
+
     match (earlier_resource.access, later_resource.access) {
         (Access::Read, _) => format!(
             "remove `{}`, as `{}` can also read the resource",
