@@ -246,6 +246,35 @@ impl<'tcx> QueryAccess<'tcx> {
         (!conflicts.is_empty()).then_some(Conflict::Components(conflicts))
     }
 
+    /// Returns true if this query may match the entity that `resource` is stored on, and accesses
+    /// the resource in a way that conflicts with it.
+    ///
+    /// Resources are stored as components on their own entities, which are marked with the
+    /// `IsResource` component. `NonSend` resources are stored separately, so never conflict.
+    pub fn conflicts_with_resource(
+        &self,
+        cx: &LateContext<'tcx>,
+        resource: &ResourceAccess<'tcx>,
+    ) -> bool {
+        if resource.non_send {
+            return false;
+        }
+
+        let excludes_resource = self
+            .without
+            .iter()
+            .any(|&ty| ty == resource.ty || crate::paths::IS_RESOURCE.matches_ty(cx, ty));
+
+        if excludes_resource {
+            return false;
+        }
+
+        self.all.is_some_and(|all| all.conflicts(resource.access))
+            || self.accesses().any(|component| {
+                component.ty == resource.ty && component.access.conflicts(resource.access)
+            })
+    }
+
     /// Returns every component accessed by this query's data and filters.
     fn accesses(&self) -> impl Iterator<Item = ComponentAccess<'tcx>> {
         self.data

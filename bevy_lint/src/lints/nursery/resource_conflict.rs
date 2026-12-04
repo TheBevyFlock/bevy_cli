@@ -44,13 +44,16 @@
 //! ```
 
 use clippy_utils::diagnostics::span_lint_and_then;
+use rustc_errors::Applicability;
 use rustc_hir::{Body, FnDecl, intravisit::FnKind};
 use rustc_lint::{LateContext, LateLintPass};
 use rustc_span::{Span, def_id::LocalDefId};
 
 use crate::{
     declare_bevy_lint, declare_bevy_lint_pass,
-    utils::system_access::{Access, ParamKind, collect_system_params, short_ty_name},
+    utils::system_access::{
+        Access, ParamKind, ResourceAccess, SystemParamAccess, collect_system_params, short_ty_name,
+    },
 };
 
 declare_bevy_lint! {
@@ -79,35 +82,35 @@ impl<'tcx> LateLintPass<'tcx> for ResourceConflict {
 
         let params = collect_system_params(cx, kind, decl, body, def_id);
 
-        let resources: Vec<_> = params
-            .iter()
-            .filter_map(|param| match &param.kind {
-                ParamKind::Resource(resource) => Some((param, resource)),
-                ParamKind::Query(_) => None,
-            })
-            .collect();
+        for (index, later) in params.iter().enumerate() {
+            for earlier in &params[..index] {
+                let (resource, help) = match (&earlier.kind, &later.kind) {
+                    (
+                        ParamKind::Resource(earlier_resource),
+                        ParamKind::Resource(later_resource),
+                    ) => {
+                        if !earlier_resource.conflicts_with(later_resource) {
+                            continue;
+                        }
 
-        for (index, &(later, later_resource)) in resources.iter().enumerate() {
-            for &(earlier, earlier_resource) in &resources[..index] {
-                if !earlier_resource.conflicts_with(later_resource) {
-                    continue;
-                }
+                        let help = resource_help(earlier, earlier_resource, later, later_resource);
+                        (later_resource, Help::Message(help))
+                    }
+                    (ParamKind::Query(query), ParamKind::Resource(resource)) => {
+                        if !query.conflicts_with_resource(cx, resource) {
+                            continue;
+                        }
 
-                let help = match (earlier_resource.access, later_resource.access) {
-                    (Access::Read, _) => format!(
-                        "remove `{}`, as `{}` can also read the resource",
-                        earlier.name,
-                        later_resource.param_ty_name(),
-                    ),
-                    (_, Access::Read) => format!(
-                        "remove `{}`, as `{}` can also read the resource",
-                        later.name,
-                        earlier_resource.param_ty_name(),
-                    ),
-                    (Access::Write, Access::Write) => format!(
-                        "remove one of the `{}` parameters",
-                        later_resource.param_ty_name(),
-                    ),
+                        (resource, Help::ExcludeResources(earlier))
+                    }
+                    (ParamKind::Resource(resource), ParamKind::Query(query)) => {
+                        if !query.conflicts_with_resource(cx, resource) {
+                            continue;
+                        }
+
+                        (resource, Help::ExcludeResources(later))
+                    }
+                    (ParamKind::Query(_), ParamKind::Query(_)) => continue,
                 };
 
                 span_lint_and_then(
@@ -117,15 +120,73 @@ impl<'tcx> LateLintPass<'tcx> for ResourceConflict {
                     format!(
                         "`{}` accesses resource `{}` in a way that conflicts with `{}`",
                         later.name,
-                        short_ty_name(later_resource.ty),
+                        short_ty_name(resource.ty),
                         earlier.name,
                     ),
                     |diag| {
                         diag.span_label(earlier.span, "resource also accessed here");
-                        diag.help(help);
+
+                        match help {
+                            Help::Message(message) => {
+                                diag.help(message);
+                            }
+                            Help::ExcludeResources(query) => {
+                                let message =
+                                    format!("add `Without<IsResource>` to `{}`", query.name);
+
+                                if let Some((span, replacement)) =
+                                    query.add_without_filter(cx, "IsResource")
+                                {
+                                    diag.span_suggestion_verbose(
+                                        span,
+                                        message,
+                                        replacement,
+                                        // Adding a filter changes which entities the query
+                                        // matches, and `IsResource` may not be imported.
+                                        Applicability::MaybeIncorrect,
+                                    );
+                                } else {
+                                    diag.help(message);
+                                }
+                            }
+                        }
                     },
                 );
             }
         }
+    }
+}
+
+/// How to resolve a conflict.
+enum Help<'a, 'tcx> {
+    /// Resolve a conflict between two resource parameters, as described by the message.
+    Message(String),
+    /// Resolve a conflict between a resource and this query by excluding resource entities from
+    /// the query.
+    ExcludeResources(&'a SystemParamAccess<'tcx>),
+}
+
+/// Returns help for resolving a conflict between two resource parameters.
+fn resource_help(
+    earlier: &SystemParamAccess<'_>,
+    earlier_resource: &ResourceAccess<'_>,
+    later: &SystemParamAccess<'_>,
+    later_resource: &ResourceAccess<'_>,
+) -> String {
+    match (earlier_resource.access, later_resource.access) {
+        (Access::Read, _) => format!(
+            "remove `{}`, as `{}` can also read the resource",
+            earlier.name,
+            later_resource.param_ty_name(),
+        ),
+        (_, Access::Read) => format!(
+            "remove `{}`, as `{}` can also read the resource",
+            later.name,
+            earlier_resource.param_ty_name(),
+        ),
+        (Access::Write, Access::Write) => format!(
+            "remove one of the `{}` parameters",
+            later_resource.param_ty_name(),
+        ),
     }
 }

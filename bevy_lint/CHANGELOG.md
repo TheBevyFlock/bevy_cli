@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 - Added lint `query_conflict` to `nursery` ([#TODO](https://github.com/TheBevyFlock/bevy_cli/pull/TODO))
     - This checks for systems whose queries would panic with error B0001.
+- Added lint `resource_conflict` to `nursery` ([#TODO](https://github.com/TheBevyFlock/bevy_cli/pull/TODO))
+    - This checks for systems whose parameters would panic with error B0002.
 
 ## v0.6.0 - 2026-02-01
 

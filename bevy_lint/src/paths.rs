@@ -58,6 +58,8 @@ pub static FILTERED_ENTITY_MUT: PathLookup =
 pub static FIXED_UPDATE: PathLookup = type_path!(bevy_app::main_schedule::FixedUpdate);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/query/fetch.rs#L3451>
 pub static HAS: PathLookup = type_path!(bevy_ecs::query::fetch::Has);
+/// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/resource.rs#L124>
+pub static IS_RESOURCE: PathLookup = type_path!(bevy_ecs::resource::IsResource);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/message/mod.rs#L100>
 pub static MESSAGE: PathLookup = type_path!(bevy_ecs::message::Message);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/message/messages.rs#L95>

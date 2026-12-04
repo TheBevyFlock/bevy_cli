@@ -134,6 +134,7 @@ declare_bevy_symbols! {
     FilteredEntityMut,
     FixedUpdate,
     Has,
+    IsResource,
     Message,
     Messages,
     Mut,
