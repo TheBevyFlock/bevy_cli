@@ -1,0 +1,84 @@
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:53:5
+   |
+50 |     _a: Res<R>,
+   |     ---------- resource also accessed here
+...
+53 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: remove `_a`, as `ResMut<R>` can also read the resource
+note: the lint level is defined here
+  --> tests/ui/resource_conflict/basic.rs:6:9
+   |
+ 6 | #![deny(bevy::resource_conflict)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:61:5
+   |
+58 |     _a: ResMut<R>,
+   |     ------------- resource also accessed here
+...
+61 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: remove one of the `ResMut<R>` parameters
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:73:5
+   |
+70 |     _a: Option<Res<R>>,
+   |     ------------------ resource also accessed here
+...
+73 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: remove `_a`, as `ResMut<R>` can also read the resource
+
+error: `_b` accesses resource `N` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/basic.rs:81:5
+   |
+78 |     _a: NonSendMut<N>,
+   |     ----------------- resource also accessed here
+...
+81 |     _b: NonSend<N>,
+   |     ^^^^^^^^^^^^^^
+   |
+   = help: remove `_b`, as `NonSendMut<N>` can also read the resource
+
+error: `_b` accesses resource `R` in a way that conflicts with `_params.r`
+  --> tests/ui/resource_conflict/basic.rs:94:5
+   |
+91 |     _params: Params,
+   |     --------------- resource also accessed here
+...
+94 |     _b: Res<R>,
+   |     ^^^^^^^^^^
+   |
+   = help: remove `_b`, as `ResMut<R>` can also read the resource
+
+error: `_b` accesses resource `Time` in a way that conflicts with `_a`
+   --> tests/ui/resource_conflict/basic.rs:106:5
+    |
+103 |     _a: Res<Time>,
+    |     ------------- resource also accessed here
+...
+106 |     _b: ResMut<Time>,
+    |     ^^^^^^^^^^^^^^^^
+    |
+    = help: remove `_a`, as `ResMut<Time>` can also read the resource
+
+error: `_writer` accesses resource `Messages<M>` in a way that conflicts with `_reader`
+   --> tests/ui/resource_conflict/basic.rs:115:5
+    |
+112 |     _reader: MessageReader<M>,
+    |     ------------------------- resource also accessed here
+...
+115 |     _writer: MessageWriter<M>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: use a `ParamSet` to access these parameters one at a time
+
+error: aborting due to 7 previous errors
+
