@@ -82,5 +82,7 @@ pub static SYSTEM_SET: PathLookup = type_path!(bevy_ecs::schedule::set::SystemSe
 pub static UPDATE: PathLookup = type_path!(bevy_app::main_schedule::Update);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/query/filter.rs#L142>
 pub static WITH: PathLookup = type_path!(bevy_ecs::query::filter::With);
+/// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/query/filter.rs#L253>
+pub static WITHOUT: PathLookup = type_path!(bevy_ecs::query::filter::Without);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/world/mod.rs#L98>
 pub static WORLD: PathLookup = type_path!(bevy_ecs::world::World);

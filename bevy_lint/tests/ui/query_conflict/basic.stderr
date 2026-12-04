@@ -1,0 +1,62 @@
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/basic.rs:45:5
+   |
+43 |     _a: Query<&mut A>,
+   |     ----------------- `A` also accessed here
+44 |
+45 |     _b: Query<&A>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+note: the lint level is defined here
+  --> tests/ui/query_conflict/basic.rs:5:9
+   |
+ 5 | #![deny(bevy::query_conflict)]
+   |         ^^^^^^^^^^^^^^^^^^^^
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/basic.rs:52:5
+   |
+50 |     _a: Query<&mut A>,
+   |     ----------------- `A` also accessed here
+51 |
+52 |     _b: Query<&mut A>,
+   |     ^^^^^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/basic.rs:61:5
+   |
+59 |     _a: Query<(&B, &mut A)>,
+   |     ----------------------- `A` also accessed here
+60 |
+61 |     _b: Query<&A>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/basic.rs:70:5
+   |
+68 |     _a: Query<&mut A, With<Player>>,
+   |     ------------------------------- `A` also accessed here
+69 |
+70 |     _b: Query<&mut A, With<Enemy>>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/basic.rs:81:5
+   |
+79 |     _a: MutA,
+   |     -------- `A` also accessed here
+80 |
+81 |     _b: Query<&A>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: aborting due to 5 previous errors
+

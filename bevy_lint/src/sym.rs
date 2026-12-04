@@ -145,6 +145,7 @@ declare_bevy_symbols! {
     SystemSet,
     Update,
     With,
+    Without,
     World,
     add_systems,
     bevy,
