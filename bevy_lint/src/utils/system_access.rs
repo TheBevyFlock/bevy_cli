@@ -23,7 +23,7 @@ use rustc_lint::LateContext;
 use rustc_middle::ty::{Ty, TyKind, print::with_forced_trimmed_paths};
 use rustc_span::{Span, def_id::LocalDefId};
 
-use crate::utils::hir_parse::generic_type_at;
+use crate::{span_assert_eq, utils::hir_parse::generic_type_at};
 
 /// The system parameters that query entities, all of which take query data and filter arguments.
 static QUERY_PATHS: [&PathLookup; 3] = [
@@ -567,7 +567,8 @@ impl<'tcx> SystemParamAccess<'tcx> {
 /// Returns the system parameters of a function that are understood by this module.
 ///
 /// Parameters that are not system parameters, or whose types are not understood, are skipped.
-/// Closures are always skipped, as they are rarely used as systems with conflicting parameters.
+/// Closures are always skipped, as their parameter types are usually inferred rather than
+/// written, so there would be nothing for a diagnostic to point at.
 pub fn collect_system_params<'tcx>(
     cx: &LateContext<'tcx>,
     kind: FnKind<'tcx>,
@@ -590,11 +591,21 @@ pub fn collect_system_params<'tcx>(
 
     let input_tys = fn_sig.inputs();
 
-    // These should always be the same length, but if they are not then we cannot reliably pair
-    // types with their parameters.
-    if input_tys.len() != body.params.len() || input_tys.len() != decl.inputs.len() {
-        return Vec::new();
-    }
+    let fn_span = cx.tcx.def_span(def_id);
+
+    span_assert_eq!(
+        fn_span,
+        input_tys.len(),
+        body.params.len(),
+        "there must be the same number of argument types and parameters"
+    );
+
+    span_assert_eq!(
+        fn_span,
+        input_tys.len(),
+        decl.inputs.len(),
+        "there must be the same number of argument types and HIR types"
+    );
 
     let mut params = Vec::new();
 

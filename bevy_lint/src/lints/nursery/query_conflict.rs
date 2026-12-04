@@ -16,12 +16,17 @@
 //! This lint checks every function whose parameters look like system parameters, so it may also
 //! lint functions that take queries by value but are never used as systems.
 //!
-//! Parameters that contain types this lint does not understand are skipped, so some conflicts
-//! will not be caught.
+//! Some conflicts will not be caught:
+//!
+//! - Parameters that contain types this lint does not understand are skipped.
+//! - Closures are skipped, as their parameter types are usually inferred rather than written.
+//! - Bevy adds `Without<Disabled>` to queries that do not mention `Disabled`, which this lint
+//!   accounts for, but disabling components registered with `World::register_disabling_component()`
+//!   are not known.
 //!
 //! # Example
 //!
-//! ```
+//! ```should_panic
 //! # use bevy::prelude::*;
 //! #
 //! #[derive(Component)]
@@ -40,6 +45,8 @@
 //! ) {
 //!     // ...
 //! }
+//! #
+//! # bevy::ecs::system::assert_is_system(randomize_health);
 //! ```
 //!
 //! Use instead:
@@ -63,6 +70,8 @@
 //! ) {
 //!     // ...
 //! }
+//! #
+//! # bevy::ecs::system::assert_is_system(randomize_health);
 //! ```
 //!
 //! If the queries may need to access the same entity, use a [`ParamSet`] instead.
