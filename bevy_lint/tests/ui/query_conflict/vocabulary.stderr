@@ -1,10 +1,10 @@
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:37:5
+  --> tests/ui/query_conflict/vocabulary.rs:42:5
    |
-35 |     _a: Query<Option<&mut A>>,
+40 |     _a: Query<Option<&mut A>>,
    |     ------------------------- `A` also accessed here
-36 |
-37 |     _b: Query<&A>,
+41 |
+42 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
@@ -15,137 +15,148 @@ note: the lint level is defined here
    |         ^^^^^^^^^^^^^^^^^^^^
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:44:5
+  --> tests/ui/query_conflict/vocabulary.rs:49:5
    |
-42 |     _a: Query<Ref<A>>,
+47 |     _a: Query<Ref<A>>,
    |     ----------------- `A` also accessed here
-43 |
-44 |     _b: Query<Mut<A>>,
+48 |
+49 |     _b: Query<Mut<A>>,
    |     ^^^^^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:55:5
+  --> tests/ui/query_conflict/vocabulary.rs:60:5
    |
-53 |     _a: Query<AnyOf<(&mut A, &B)>>,
+58 |     _a: Query<AnyOf<(&mut A, &B)>>,
    |     ------------------------------ `A` also accessed here
-54 |
-55 |     _b: Query<&A>,
+59 |
+60 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:62:5
+  --> tests/ui/query_conflict/vocabulary.rs:67:5
    |
-60 |     _a: Query<EntityMut>,
+65 |     _a: Query<EntityMut>,
    |     -------------------- `A` also accessed here
-61 |
-62 |     _b: Query<&A>,
+66 |
+67 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
    = help: if both queries may access the same entity, use a `ParamSet` instead
 help: add `Without<A>` to `_a`
    |
-60 |     _a: Query<EntityMut, Without<A>>,
+65 |     _a: Query<EntityMut, Without<A>>,
    |                        ++++++++++++
 
 error: `_b` accesses all components in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:71:5
+  --> tests/ui/query_conflict/vocabulary.rs:76:5
    |
-69 |     _a: Query<EntityMut>,
+74 |     _a: Query<EntityMut>,
    |     -------------------- all components also accessed here
-70 |
-71 |     _b: Query<EntityRef>,
+75 |
+76 |     _b: Query<EntityRef>,
    |     ^^^^^^^^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:78:5
+  --> tests/ui/query_conflict/vocabulary.rs:83:5
    |
-76 |     _a: Single<&mut A>,
+81 |     _a: Single<&mut A>,
    |     ------------------ `A` also accessed here
-77 |
-78 |     _b: Query<&A>,
+82 |
+83 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:85:5
+  --> tests/ui/query_conflict/vocabulary.rs:90:5
    |
-83 |     _a: Populated<&mut A>,
+88 |     _a: Populated<&mut A>,
    |     --------------------- `A` also accessed here
-84 |
-85 |     _b: Query<&A>,
+89 |
+90 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:92:5
+  --> tests/ui/query_conflict/vocabulary.rs:97:5
    |
-90 |     _a: Option<Single<&mut A>>,
+95 |     _a: Option<Single<&mut A>>,
    |     -------------------------- `A` also accessed here
-91 |
-92 |     _b: Query<&A>,
+96 |
+97 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-  --> tests/ui/query_conflict/vocabulary.rs:99:5
-   |
-97 |     _a: Query<&mut A>,
-   |     ----------------- `A` also accessed here
-98 |
-99 |     _b: Query<Entity, Changed<A>>,
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+   --> tests/ui/query_conflict/vocabulary.rs:104:5
+    |
+102 |     _a: Query<&mut A>,
+    |     ----------------- `A` also accessed here
+103 |
+104 |     _b: Query<Entity, Changed<A>>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-   --> tests/ui/query_conflict/vocabulary.rs:108:5
+   --> tests/ui/query_conflict/vocabulary.rs:113:5
     |
-106 |     _a: Query<&mut A, Or<(With<Player>, With<Enemy>)>>,
+111 |     _a: Query<&mut A, Or<(With<Player>, With<Enemy>)>>,
     |     -------------------------------------------------- `A` also accessed here
-107 |
-108 |     _b: Query<&A, Without<Player>>,
+112 |
+113 |     _b: Query<&A, Without<Player>>,
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
-   --> tests/ui/query_conflict/vocabulary.rs:115:5
+   --> tests/ui/query_conflict/vocabulary.rs:134:5
     |
-113 |     _a: Query<&mut A>,
+132 |     _a: Query<&mut A>,
     |     ----------------- `A` also accessed here
-114 |
-115 |     _b: Query<Entity, Or<(Changed<A>, Added<B>)>>,
+133 |
+134 |     _b: Query<Entity, Or<(Changed<A>, Added<B>)>>,
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
 error: `_a` accesses `A` more than once, mutably
-   --> tests/ui/query_conflict/vocabulary.rs:120:18
+   --> tests/ui/query_conflict/vocabulary.rs:139:18
     |
-120 | fn self_conflict(_a: Query<(&mut A, &A)>) {}
+139 | fn self_conflict(_a: Query<(&mut A, &A)>) {}
     |                  ^^^^^^^^^^^^^^^^^^^^^^^
     |
     = help: access each component at most once per query, or use a `ParamSet` of separate queries
 
 error: `_b` accesses `C` in a way that conflicts with `_a`
-   --> tests/ui/query_conflict/vocabulary.rs:127:5
+   --> tests/ui/query_conflict/vocabulary.rs:146:5
     |
-125 |     _a: Query<&mut C>,
+144 |     _a: Query<&mut C>,
     |     ----------------- `C` also accessed here
-126 |
-127 |     _b: Query<&C>,
+145 |
+146 |     _b: Query<&C>,
     |     ^^^^^^^^^^^^^
     |
     = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
 
-error: aborting due to 13 previous errors
+error: `_b` accesses `A` in a way that conflicts with `_a`
+   --> tests/ui/query_conflict/vocabulary.rs:158:5
+    |
+156 |     _a: Query<&mut A, With<Disabled>>,
+    |     --------------------------------- `A` also accessed here
+157 |
+158 |     _b: Query<&A, With<Disabled>>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: aborting due to 14 previous errors
 

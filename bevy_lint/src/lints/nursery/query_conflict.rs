@@ -209,26 +209,19 @@ fn format_components(components: &[Ty<'_>]) -> String {
 /// Returns suggestions that add a `Without<T>` filter to `param`, so that it can no longer match
 /// the same entities as `other`.
 ///
-/// `T` is only suggested if `other` requires it, and `param` does not already require, access, or
-/// exclude it. Each suggestion is a message, the span to replace, and its replacement.
+/// `T` is only suggested if `other` always requires it, and `param` does not already access or
+/// filter by it. Each suggestion is a message, the span to replace, and its replacement.
 fn without_suggestions<'tcx>(
     cx: &LateContext<'tcx>,
     param: &SystemParamAccess<'tcx>,
     query: &QueryAccess<'tcx>,
     other: &QueryAccess<'tcx>,
 ) -> Vec<(String, Span, String)> {
-    let mut candidates: Vec<Ty<'tcx>> = Vec::new();
-
-    for &ty in &other.required {
-        let used_by_query = query.required.contains(&ty)
-            || query.without.contains(&ty)
-            || query.filter_reads.contains(&ty)
-            || query.data.iter().any(|access| access.ty == ty);
-
-        if !used_by_query && !candidates.contains(&ty) {
-            candidates.push(ty);
-        }
-    }
+    let candidates: Vec<Ty<'tcx>> = other
+        .always_required()
+        .into_iter()
+        .filter(|&ty| !query.mentions(ty))
+        .collect();
 
     candidates
         .into_iter()

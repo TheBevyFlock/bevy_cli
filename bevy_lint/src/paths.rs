@@ -41,6 +41,8 @@ pub static COMPONENT: PathLookup = type_path!(bevy_ecs::component::Component);
 pub static DEFERRED_WORLD: PathLookup = type_path!(bevy_ecs::world::deferred_world::DeferredWorld);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/system/system_param.rs#L1215>
 pub static DEFERRED: PathLookup = type_path!(bevy_ecs::system::system_param::Deferred);
+/// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/entity_disabling.rs#L136>
+pub static DISABLED: PathLookup = type_path!(bevy_ecs::entity_disabling::Disabled);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/entity/mod.rs#L424>
 pub static ENTITY: PathLookup = type_path!(bevy_ecs::entity::Entity);
 /// <https://github.com/bevyengine/bevy/blob/v0.20.0/crates/bevy_ecs/src/system/commands/mod.rs#L1280>

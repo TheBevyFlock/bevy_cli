@@ -72,8 +72,58 @@ pub enum Conflict<'tcx> {
     Components(Vec<Ty<'tcx>>),
 }
 
+/// The most filter sets a query may have before it is skipped.
+///
+/// Each `Or<..>` multiplies the number of filter sets, so this keeps deeply nested filters from
+/// taking too long to check.
+const MAX_FILTER_SETS: usize = 32;
+
+/// A set of filters that an entity must all satisfy, such as `(With<A>, Without<B>)`.
+#[derive(Clone, Default, Debug)]
+pub struct FilterSet<'tcx> {
+    /// Components that the entity must have.
+    pub with: Vec<Ty<'tcx>>,
+    /// Components that the entity must not have.
+    pub without: Vec<Ty<'tcx>>,
+}
+
+impl FilterSet<'_> {
+    /// Returns true if no entity can satisfy both filter sets, because one requires a component
+    /// that the other excludes.
+    fn is_ruled_out_by(&self, other: &Self) -> bool {
+        self.with.iter().any(|ty| other.without.contains(ty))
+            || other.with.iter().any(|ty| self.without.contains(ty))
+    }
+
+    /// Returns the filter sets matching entities that satisfy any set in `left` and any set in
+    /// `right`.
+    ///
+    /// Returns [`None`] if there would be more than [`MAX_FILTER_SETS`].
+    fn and<'tcx>(
+        left: &[FilterSet<'tcx>],
+        right: &[FilterSet<'tcx>],
+    ) -> Option<Vec<FilterSet<'tcx>>> {
+        if left.len() * right.len() > MAX_FILTER_SETS {
+            return None;
+        }
+
+        let mut sets = Vec::with_capacity(left.len() * right.len());
+
+        for left in left {
+            for right in right {
+                let mut set = left.clone();
+                set.with.extend_from_slice(&right.with);
+                set.without.extend_from_slice(&right.without);
+                sets.push(set);
+            }
+        }
+
+        Some(sets)
+    }
+}
+
 /// The components a query accesses, and the filters that restrict which entities it matches.
-#[derive(Default, Debug)]
+#[derive(Debug)]
 pub struct QueryAccess<'tcx> {
     /// Components read or written by this query's data.
     pub data: Vec<ComponentAccess<'tcx>>,
@@ -84,10 +134,11 @@ pub struct QueryAccess<'tcx> {
     pub filter_reads: Vec<Ty<'tcx>>,
     /// Set if this query accesses every component, such as with `EntityRef` or `EntityMut`.
     pub all: Option<Access>,
-    /// Components that every entity matched by this query must have.
-    pub required: Vec<Ty<'tcx>>,
-    /// Components that no entity matched by this query may have.
-    pub without: Vec<Ty<'tcx>>,
+    /// Every entity matched by this query satisfies at least one of these filter sets.
+    ///
+    /// This mirrors how Bevy represents filters: `Or<..>` creates a set for each of its
+    /// branches, while every other filter is added to all sets. This is never empty.
+    pub filter_sets: Vec<FilterSet<'tcx>>,
 }
 
 impl<'tcx> QueryAccess<'tcx> {
@@ -107,18 +158,44 @@ impl<'tcx> QueryAccess<'tcx> {
         let mut types = args.types();
         let (data, filter) = (types.next()?, types.next()?);
 
-        let mut query = Self::default();
-        query.add_data(cx, data, true)?;
-        query.add_filter(cx, filter, false)?;
+        let mut query = Self {
+            data: Vec::new(),
+            filter_reads: Vec::new(),
+            all: None,
+            filter_sets: vec![FilterSet::default()],
+        };
+
+        let mut required = Vec::new();
+        query.add_data(cx, data, &mut required)?;
+        query.add_filter_sets(&[FilterSet {
+            with: required,
+            without: Vec::new(),
+        }])?;
+
+        let filter_sets = query.filter_sets_of(cx, filter)?;
+        query.add_filter_sets(&filter_sets)?;
+
+        // Bevy implicitly adds `Without<Disabled>` to queries that do not mention `Disabled`.
+        if let Some(disabled) = disabled_ty(cx)
+            && !query.mentions(disabled)
+        {
+            for set in &mut query.filter_sets {
+                set.without.push(disabled);
+            }
+        }
 
         Some(query)
     }
 
     /// Adds the accesses from query data, such as `&T` or `(&T, Option<&mut U>)`.
     ///
-    /// If `required` is false, such as within `Option<..>`, the accessed components are not
-    /// required to be present on the matched entities.
-    fn add_data(&mut self, cx: &LateContext<'tcx>, ty: Ty<'tcx>, required: bool) -> Option<()> {
+    /// Components that every matched entity must have are pushed to `required`.
+    fn add_data(
+        &mut self,
+        cx: &LateContext<'tcx>,
+        ty: Ty<'tcx>,
+        required: &mut Vec<Ty<'tcx>>,
+    ) -> Option<()> {
         if let TyKind::Ref(_, component, mutability) = ty.kind() {
             self.add_component(*component, Access::from(*mutability), required);
         } else if let TyKind::Tuple(items) = ty.kind() {
@@ -126,13 +203,26 @@ impl<'tcx> QueryAccess<'tcx> {
                 self.add_data(cx, item, required)?;
             }
         } else if let Some(inner) = option_arg_ty(cx, ty) {
-            self.add_data(cx, inner, false)?;
+            // The component is optional, so it is not required.
+            self.add_data(cx, inner, &mut Vec::new())?;
         } else if crate::paths::REF.matches_ty(cx, ty) {
             self.add_component(first_type_arg(ty)?, Access::Read, required);
         } else if crate::paths::MUT.matches_ty(cx, ty) {
             self.add_component(first_type_arg(ty)?, Access::Write, required);
         } else if crate::paths::ANY_OF.matches_ty(cx, ty) {
-            self.add_data(cx, first_type_arg(ty)?, false)?;
+            // `AnyOf<(A, B)>` matches entities that match `A` or `B`, much like `Or<..>`.
+            let mut filter_sets = Vec::new();
+
+            for item in tuple_items(first_type_arg(ty)?) {
+                let mut item_required = Vec::new();
+                self.add_data(cx, item, &mut item_required)?;
+                filter_sets.push(FilterSet {
+                    with: item_required,
+                    without: Vec::new(),
+                });
+            }
+
+            self.add_filter_sets(&filter_sets)?;
         } else if crate::paths::ENTITY_REF.matches_ty(cx, ty) {
             self.add_all(Access::Read);
         } else if crate::paths::ENTITY_MUT.matches_ty(cx, ty) {
@@ -155,47 +245,67 @@ impl<'tcx> QueryAccess<'tcx> {
         Some(())
     }
 
-    /// Adds the restrictions from a query filter, such as `With<T>` or `(With<T>, Without<U>)`.
+    /// Returns the filter sets for a query filter, such as `(With<T>, Without<U>)` or
+    /// `Or<(With<T>, With<U>)>`.
     ///
-    /// If `in_or` is true, the filter is within an `Or<..>` and so does not restrict which
-    /// entities the query matches, though it may still access component data.
-    fn add_filter(&mut self, cx: &LateContext<'tcx>, ty: Ty<'tcx>, in_or: bool) -> Option<()> {
+    /// Components read by the filter are added to [`Self::filter_reads`].
+    fn filter_sets_of(
+        &mut self,
+        cx: &LateContext<'tcx>,
+        ty: Ty<'tcx>,
+    ) -> Option<Vec<FilterSet<'tcx>>> {
         if let TyKind::Tuple(items) = ty.kind() {
+            let mut filter_sets = vec![FilterSet::default()];
+
             for item in *items {
-                self.add_filter(cx, item, in_or)?;
+                let item_sets = self.filter_sets_of(cx, item)?;
+                filter_sets = FilterSet::and(&filter_sets, &item_sets)?;
             }
+
+            Some(filter_sets)
         } else if crate::paths::WITH.matches_ty(cx, ty) {
-            if !in_or {
-                self.required.push(first_type_arg(ty)?);
-            }
+            Some(vec![FilterSet {
+                with: vec![first_type_arg(ty)?],
+                without: Vec::new(),
+            }])
         } else if crate::paths::WITHOUT.matches_ty(cx, ty) {
-            if !in_or {
-                self.without.push(first_type_arg(ty)?);
-            }
+            Some(vec![FilterSet {
+                with: Vec::new(),
+                without: vec![first_type_arg(ty)?],
+            }])
         } else if crate::paths::CHANGED.matches_ty(cx, ty) || crate::paths::ADDED.matches_ty(cx, ty)
         {
-            // Change detection filters read the component's change ticks.
+            // Change detection filters read the component's change ticks, and only match
+            // entities with the component.
             let component = first_type_arg(ty)?;
             self.filter_reads.push(component);
 
-            if !in_or {
-                self.required.push(component);
-            }
+            Some(vec![FilterSet {
+                with: vec![component],
+                without: Vec::new(),
+            }])
         } else if crate::paths::OR.matches_ty(cx, ty) {
-            self.add_filter(cx, first_type_arg(ty)?, true)?;
-        } else {
-            return None;
-        }
+            let mut filter_sets = Vec::new();
 
+            for item in tuple_items(first_type_arg(ty)?) {
+                filter_sets.extend(self.filter_sets_of(cx, item)?);
+            }
+
+            (filter_sets.len() <= MAX_FILTER_SETS).then_some(filter_sets)
+        } else {
+            None
+        }
+    }
+
+    /// Restricts this query to entities that also satisfy one of `filter_sets`.
+    fn add_filter_sets(&mut self, filter_sets: &[FilterSet<'tcx>]) -> Option<()> {
+        self.filter_sets = FilterSet::and(&self.filter_sets, filter_sets)?;
         Some(())
     }
 
-    fn add_component(&mut self, ty: Ty<'tcx>, access: Access, required: bool) {
+    fn add_component(&mut self, ty: Ty<'tcx>, access: Access, required: &mut Vec<Ty<'tcx>>) {
         self.data.push(ComponentAccess { ty, access });
-
-        if required {
-            self.required.push(ty);
-        }
+        required.push(ty);
     }
 
     fn add_all(&mut self, access: Access) {
@@ -205,11 +315,45 @@ impl<'tcx> QueryAccess<'tcx> {
         };
     }
 
-    /// Returns true if no entity can match both queries, because one query requires a component
-    /// that the other excludes.
+    /// Returns true if this query accesses or filters by the component `ty`.
+    pub fn mentions(&self, ty: Ty<'tcx>) -> bool {
+        self.accesses().any(|component| component.ty == ty)
+            || self
+                .filter_sets
+                .iter()
+                .any(|set| set.with.contains(&ty) || set.without.contains(&ty))
+    }
+
+    /// Returns the components that every entity matched by this query must have.
+    pub fn always_required(&self) -> Vec<Ty<'tcx>> {
+        let (first, rest) = self
+            .filter_sets
+            .split_first()
+            .expect("a query always has at least one filter set");
+
+        let mut required = Vec::new();
+
+        for &ty in &first.with {
+            if rest.iter().all(|set| set.with.contains(&ty)) {
+                push_unique(&mut required, ty);
+            }
+        }
+
+        required
+    }
+
+    /// Returns true if no entity can match both queries, because their filters contradict each
+    /// other.
+    ///
+    /// Like Bevy, this requires every filter set of one query to be ruled out by every filter set
+    /// of the other.
     pub fn is_disjoint_with(&self, other: &Self) -> bool {
-        self.required.iter().any(|ty| other.without.contains(ty))
-            || other.required.iter().any(|ty| self.without.contains(ty))
+        self.filter_sets.iter().all(|ours| {
+            other
+                .filter_sets
+                .iter()
+                .all(|theirs| ours.is_ruled_out_by(theirs))
+        })
     }
 
     /// Returns how this query conflicts with another, if they access the same component and at
@@ -250,7 +394,9 @@ impl<'tcx> QueryAccess<'tcx> {
     /// the resource in a way that conflicts with it.
     ///
     /// Resources are stored as components on their own entities, which are marked with the
-    /// `IsResource` component. `NonSend` resources are stored separately, so never conflict.
+    /// `IsResource` component.
+    ///
+    /// `NonSend` resources are not checked, as how Bevy stores them is less certain.
     pub fn conflicts_with_resource(
         &self,
         cx: &LateContext<'tcx>,
@@ -260,12 +406,13 @@ impl<'tcx> QueryAccess<'tcx> {
             return false;
         }
 
-        let excludes_resource = self
-            .without
-            .iter()
-            .any(|&ty| ty == resource.ty || crate::paths::IS_RESOURCE.matches_ty(cx, ty));
+        let excludes_resources = self.filter_sets.iter().all(|set| {
+            set.without
+                .iter()
+                .any(|&ty| ty == resource.ty || crate::paths::IS_RESOURCE.matches_ty(cx, ty))
+        });
 
-        if excludes_resource {
+        if excludes_resources {
             return false;
         }
 
@@ -312,7 +459,7 @@ impl<'tcx> QueryAccess<'tcx> {
 pub struct ResourceAccess<'tcx> {
     pub ty: Ty<'tcx>,
     pub access: Access,
-    /// True for `NonSend` and `NonSendMut`, which are stored separately from other resources.
+    /// True for `NonSend` and `NonSendMut`, which are not compared against `Res` and `ResMut`.
     pub non_send: bool,
 }
 
@@ -547,6 +694,25 @@ fn implements_trait_at<'tcx>(
 /// private modules that users cannot write themselves.
 pub fn short_ty_name(ty: Ty<'_>) -> String {
     with_forced_trimmed_paths!(ty.to_string())
+}
+
+/// Returns the type of Bevy's `Disabled` component, if it can be found.
+fn disabled_ty<'tcx>(cx: &LateContext<'tcx>) -> Option<Ty<'tcx>> {
+    let &def_id = crate::paths::DISABLED.get(cx).first()?;
+    Some(
+        cx.tcx
+            .type_of(def_id)
+            .instantiate_identity()
+            .skip_normalization(),
+    )
+}
+
+/// Returns the items of a tuple type, or the type itself if it is not a tuple.
+fn tuple_items(ty: Ty<'_>) -> Vec<Ty<'_>> {
+    match ty.kind() {
+        TyKind::Tuple(items) => items.to_vec(),
+        _ => vec![ty],
+    }
 }
 
 /// Returns the first generic type argument of an ADT, such as `T` in `With<T>`.

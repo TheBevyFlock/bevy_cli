@@ -4,7 +4,10 @@
 #![register_tool(bevy)]
 #![deny(bevy::query_conflict)]
 
-use bevy::{ecs::component::Mutable, prelude::*};
+use bevy::{
+    ecs::{component::Mutable, entity_disabling::Disabled},
+    prelude::*,
+};
 
 #[derive(Component)]
 struct A;
@@ -26,6 +29,8 @@ fn main() {
                 (option, ref_mut, has, entity, any_of, entity_mut, entity_ref, entity_mut_ref),
                 (single, populated, option_single, changed, changed_disjoint),
                 (or_filter, or_changed, self_conflict, generic::<B>, generic_same::<B>),
+                (or_disjoint, or_changed_disjoint, any_of_disjoint),
+                (with_disabled, queried_disabled, both_disabled),
             ),
         )
         .run();
@@ -109,6 +114,20 @@ fn or_filter(
 ) {
 }
 
+fn or_disjoint(
+    _a: Query<&mut A, Or<(With<Player>, With<Enemy>)>>,
+    _b: Query<&mut A, (Without<Player>, Without<Enemy>)>,
+) {
+}
+
+fn or_changed_disjoint(
+    _a: Query<&mut A, Or<(Changed<Player>, Changed<Enemy>)>>,
+    _b: Query<&mut A, (Without<Player>, Without<Enemy>)>,
+) {
+}
+
+fn any_of_disjoint(_a: Query<AnyOf<(&mut A, &mut B)>>, _b: Query<EntityMut, (Without<A>, Without<B>)>) {}
+
 fn or_changed(
     _a: Query<&mut A>,
     //~v ERROR: `_b` accesses `A` in a way that conflicts with `_a`
@@ -125,5 +144,17 @@ fn generic_same<C: Component<Mutability = Mutable>>(
     _a: Query<&mut C>,
     //~v ERROR: `_b` accesses `C` in a way that conflicts with `_a`
     _b: Query<&C>,
+) {
+}
+
+// Bevy implicitly adds `Without<Disabled>` to queries that do not mention `Disabled`.
+fn with_disabled(_a: Query<&mut A, With<Disabled>>, _b: Query<&mut A>) {}
+
+fn queried_disabled(_a: Query<(&mut A, &Disabled)>, _b: Query<&mut A>) {}
+
+fn both_disabled(
+    _a: Query<&mut A, With<Disabled>>,
+    //~v ERROR: `_b` accesses `A` in a way that conflicts with `_a`
+    _b: Query<&A, With<Disabled>>,
 ) {
 }
