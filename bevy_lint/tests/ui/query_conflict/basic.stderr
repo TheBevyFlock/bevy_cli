@@ -34,7 +34,11 @@ error: `_b` accesses `A` in a way that conflicts with `_a`
 61 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
-   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<B>` to `_b`
+   |
+61 |     _b: Query<&A, Without<B>>,
+   |                 ++++++++++++
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
   --> tests/ui/query_conflict/basic.rs:70:5
@@ -45,7 +49,12 @@ error: `_b` accesses `A` in a way that conflicts with `_a`
 70 |     _b: Query<&mut A, With<Enemy>>,
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<Player>` to `_b`
+   |
+70 -     _b: Query<&mut A, With<Enemy>>,
+70 +     _b: Query<&mut A, (With<Enemy>, Without<Player>)>,
+   |
 
 error: `_b` accesses `A` in a way that conflicts with `_a`
   --> tests/ui/query_conflict/basic.rs:81:5

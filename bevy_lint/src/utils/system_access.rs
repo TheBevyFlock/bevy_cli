@@ -14,10 +14,23 @@ use clippy_utils::{
     source::snippet,
     ty::{implements_trait, option_arg_ty},
 };
-use rustc_hir::{Body, FnDecl, Mutability, PatKind, intravisit::FnKind};
+use rustc_hir::{
+    self as hir, Body, FnDecl, Mutability, PatKind, QPath,
+    def::{DefKind, Res},
+    intravisit::FnKind,
+};
 use rustc_lint::LateContext;
-use rustc_middle::ty::{Ty, TyKind};
+use rustc_middle::ty::{Ty, TyKind, print::with_forced_trimmed_paths};
 use rustc_span::{Span, def_id::LocalDefId};
+
+use crate::utils::hir_parse::generic_type_at;
+
+/// The system parameters that query entities, all of which take query data and filter arguments.
+static QUERY_PATHS: [&PathLookup; 3] = [
+    &crate::paths::QUERY,
+    &crate::paths::SINGLE,
+    &crate::paths::POPULATED,
+];
 
 /// Whether a system parameter reads or writes some data.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,15 +96,7 @@ impl<'tcx> QueryAccess<'tcx> {
     /// Returns [`None`] if the type is not one of those, or if its data or filters contain a type
     /// that is not understood.
     fn from_query_ty(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<Self> {
-        let is_query = [
-            &crate::paths::QUERY,
-            &crate::paths::SINGLE,
-            &crate::paths::POPULATED,
-        ]
-        .iter()
-        .any(|path| path.matches_ty(cx, ty));
-
-        if !is_query {
+        if !QUERY_PATHS.iter().any(|query| query.matches_ty(cx, ty)) {
             return None;
         }
 
@@ -289,7 +294,46 @@ pub struct SystemParamAccess<'tcx> {
     pub name: String,
     /// The span of the entire function parameter, including its pattern and type.
     pub span: Span,
+    /// The type as written in the function signature, if it is a query that is not nested within
+    /// another parameter or hidden behind a type alias.
+    ///
+    /// This is used to suggest edits to the query, and is [`None`] when editing the type as
+    /// written would not be possible.
+    pub query_hir_ty: Option<&'tcx hir::Ty<'tcx>>,
     pub kind: ParamKind<'tcx>,
+}
+
+impl<'tcx> SystemParamAccess<'tcx> {
+    /// Returns an edit that adds a `Without<marker>` filter to this query, as the span to replace
+    /// and its replacement.
+    ///
+    /// Returns [`None`] if this parameter cannot be edited, see [`Self::query_hir_ty`].
+    pub fn add_without_filter(
+        &self,
+        cx: &LateContext<'tcx>,
+        marker: &str,
+    ) -> Option<(Span, String)> {
+        let hir_ty = self.query_hir_ty?;
+        let without = format!("Without<{marker}>");
+
+        // Generic arguments 0 and 1 are the `'w` and `'s` lifetimes, which are included even when
+        // elided.
+        let Some(filter) = generic_type_at(cx, hir_ty, 3) else {
+            let data = generic_type_at(cx, hir_ty, 2)?;
+            return Some((data.span.shrink_to_hi(), format!(", {without}")));
+        };
+
+        match filter.kind {
+            hir::TyKind::Tup([]) => Some((filter.span, without)),
+            hir::TyKind::Tup([.., last]) => {
+                Some((last.span.shrink_to_hi(), format!(", {without}")))
+            }
+            _ => Some((
+                filter.span,
+                format!("({}, {without})", snippet(cx, filter.span, "..")),
+            )),
+        }
+    }
 }
 
 /// Returns the system parameters of a function that are understood by this module.
@@ -326,13 +370,18 @@ pub fn collect_system_params<'tcx>(
 
     let mut params = Vec::new();
 
-    for (&ty, param) in input_tys.iter().zip(body.params) {
+    for ((&ty, hir_ty), param) in input_tys.iter().zip(decl.inputs).zip(body.params) {
         let name = match param.pat.kind {
             PatKind::Binding(_, _, ident, _) => ident.to_string(),
             _ => snippet(cx, param.pat.span, "_").into_owned(),
         };
 
+        let first_new = params.len();
         add_param(cx, ty, name, param.span, &mut params);
+
+        if params.len() == first_new + 1 && is_query_path(cx, hir_ty) {
+            params[first_new].query_hir_ty = Some(hir_ty);
+        }
     }
 
     params
@@ -353,6 +402,7 @@ fn add_param<'tcx>(
         params.push(SystemParamAccess {
             name,
             span,
+            query_hir_ty: None,
             kind: ParamKind::Query(query),
         });
     } else if let TyKind::Tuple(items) = ty.kind() {
@@ -374,6 +424,20 @@ fn add_param<'tcx>(
     }
 }
 
+/// Returns true if `hir_ty` is written as a path directly to `Query`, `Single`, or `Populated`,
+/// rather than to a type alias.
+fn is_query_path(cx: &LateContext<'_>, hir_ty: &hir::Ty<'_>) -> bool {
+    let hir::TyKind::Path(QPath::Resolved(None, path)) = hir_ty.kind else {
+        return false;
+    };
+
+    let Res::Def(DefKind::Struct, def_id) = path.res else {
+        return false;
+    };
+
+    QUERY_PATHS.iter().any(|query| query.matches(cx, def_id))
+}
+
 /// Returns true if `ty` implements the trait at `trait_path`.
 fn implements_trait_at<'tcx>(
     cx: &LateContext<'tcx>,
@@ -386,6 +450,15 @@ fn implements_trait_at<'tcx>(
         .get(cx)
         .iter()
         .any(|&trait_id| implements_trait(cx, ty, trait_id, &[]))
+}
+
+/// Returns the name of a type without its module path, such as `Transform` instead of
+/// `bevy::bevy_transform::components::Transform`.
+///
+/// This is used in diagnostics and suggestions, where the full path is noisy and often refers to
+/// private modules that users cannot write themselves.
+pub fn short_ty_name(ty: Ty<'_>) -> String {
+    with_forced_trimmed_paths!(ty.to_string())
 }
 
 /// Returns the first generic type argument of an ADT, such as `T` in `With<T>`.

@@ -7,12 +7,16 @@ error: `_b` accesses `A` in a way that conflicts with `_a`
 46 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
-   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+   = help: if both queries may access the same entity, use a `ParamSet` instead
 note: the lint level is defined here
   --> tests/ui/query_conflict/derives.rs:6:9
    |
  6 | #![deny(bevy::query_conflict)]
    |         ^^^^^^^^^^^^^^^^^^^^
+help: add `Without<B>` to `_b`
+   |
+46 |     _b: Query<&A, Without<B>>,
+   |                 ++++++++++++
 
 error: `_b` accesses `A` in a way that conflicts with `_params.q`
   --> tests/ui/query_conflict/derives.rs:53:5

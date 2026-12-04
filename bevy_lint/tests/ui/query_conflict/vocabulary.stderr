@@ -45,7 +45,11 @@ error: `_b` accesses `A` in a way that conflicts with `_a`
 62 |     _b: Query<&A>,
    |     ^^^^^^^^^^^^^
    |
-   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<A>` to `_a`
+   |
+60 |     _a: Query<EntityMut, Without<A>>,
+   |                        ++++++++++++
 
 error: `_b` accesses all components in a way that conflicts with `_a`
   --> tests/ui/query_conflict/vocabulary.rs:71:5

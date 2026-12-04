@@ -70,6 +70,7 @@
 //! [`ParamSet`]: https://docs.rs/bevy/latest/bevy/ecs/system/struct.ParamSet.html
 
 use clippy_utils::diagnostics::{span_lint_and_help, span_lint_and_then};
+use rustc_errors::Applicability;
 use rustc_hir::{Body, FnDecl, intravisit::FnKind};
 use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::ty::Ty;
@@ -77,7 +78,9 @@ use rustc_span::{Span, def_id::LocalDefId};
 
 use crate::{
     declare_bevy_lint, declare_bevy_lint_pass,
-    utils::system_access::{Conflict, ParamKind, collect_system_params},
+    utils::system_access::{
+        Conflict, ParamKind, QueryAccess, SystemParamAccess, collect_system_params, short_ty_name,
+    },
 };
 
 declare_bevy_lint! {
@@ -157,8 +160,35 @@ impl<'tcx> LateLintPass<'tcx> for QueryConflict {
                     ),
                     |diag| {
                         diag.span_label(earlier.span, format!("{components} also accessed here"));
+
+                        // Prefer editing the later query, falling back to the earlier one.
+                        let mut suggestions =
+                            without_suggestions(cx, later, later_query, earlier_query);
+
+                        if suggestions.is_empty() {
+                            suggestions =
+                                without_suggestions(cx, earlier, earlier_query, later_query);
+                        }
+
+                        if suggestions.is_empty() {
+                            diag.help(
+                                "use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint",
+                            );
+                            return;
+                        }
+
+                        for (message, span, replacement) in suggestions {
+                            diag.span_suggestion_verbose(
+                                span,
+                                message,
+                                replacement,
+                                // Adding a filter changes which entities the query matches.
+                                Applicability::MaybeIncorrect,
+                            );
+                        }
+
                         diag.help(
-                            "use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint",
+                            "if both queries may access the same entity, use a `ParamSet` instead",
                         );
                     },
                 );
@@ -171,7 +201,45 @@ impl<'tcx> LateLintPass<'tcx> for QueryConflict {
 fn format_components(components: &[Ty<'_>]) -> String {
     components
         .iter()
-        .map(|ty| format!("`{ty}`"))
+        .map(|&ty| format!("`{}`", short_ty_name(ty)))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// Returns suggestions that add a `Without<T>` filter to `param`, so that it can no longer match
+/// the same entities as `other`.
+///
+/// `T` is only suggested if `other` requires it, and `param` does not already require, access, or
+/// exclude it. Each suggestion is a message, the span to replace, and its replacement.
+fn without_suggestions<'tcx>(
+    cx: &LateContext<'tcx>,
+    param: &SystemParamAccess<'tcx>,
+    query: &QueryAccess<'tcx>,
+    other: &QueryAccess<'tcx>,
+) -> Vec<(String, Span, String)> {
+    let mut candidates: Vec<Ty<'tcx>> = Vec::new();
+
+    for &ty in &other.required {
+        let used_by_query = query.required.contains(&ty)
+            || query.without.contains(&ty)
+            || query.filter_reads.contains(&ty)
+            || query.data.iter().any(|access| access.ty == ty);
+
+        if !used_by_query && !candidates.contains(&ty) {
+            candidates.push(ty);
+        }
+    }
+
+    candidates
+        .into_iter()
+        .filter_map(|ty| {
+            let name = short_ty_name(ty);
+            let (span, replacement) = param.add_without_filter(cx, &name)?;
+            Some((
+                format!("add `Without<{name}>` to `{}`", param.name),
+                span,
+                replacement,
+            ))
+        })
+        .collect()
 }
