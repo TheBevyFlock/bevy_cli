@@ -69,14 +69,15 @@
 //!
 //! [`ParamSet`]: https://docs.rs/bevy/latest/bevy/ecs/system/struct.ParamSet.html
 
-use clippy_utils::diagnostics::span_lint_and_then;
+use clippy_utils::diagnostics::{span_lint_and_help, span_lint_and_then};
 use rustc_hir::{Body, FnDecl, intravisit::FnKind};
 use rustc_lint::{LateContext, LateLintPass};
+use rustc_middle::ty::Ty;
 use rustc_span::{Span, def_id::LocalDefId};
 
 use crate::{
     declare_bevy_lint, declare_bevy_lint_pass,
-    utils::system_access::{ParamKind, collect_system_params},
+    utils::system_access::{Conflict, ParamKind, collect_system_params},
 };
 
 declare_bevy_lint! {
@@ -113,23 +114,38 @@ impl<'tcx> LateLintPass<'tcx> for QueryConflict {
             })
             .collect();
 
+        for &(param, query) in &queries {
+            let conflicts = query.self_conflicts();
+
+            if conflicts.is_empty() {
+                continue;
+            }
+
+            span_lint_and_help(
+                cx,
+                QUERY_CONFLICT,
+                param.span,
+                format!(
+                    "`{}` accesses {} more than once, mutably",
+                    param.name,
+                    format_components(&conflicts),
+                ),
+                None,
+                "access each component at most once per query, or use a `ParamSet` of separate queries",
+            );
+        }
+
         for (index, &(later, later_query)) in queries.iter().enumerate() {
             for &(earlier, earlier_query) in &queries[..index] {
                 if earlier_query.is_disjoint_with(later_query) {
                     continue;
                 }
 
-                let conflicts = earlier_query.conflicting_components(later_query);
-
-                if conflicts.is_empty() {
-                    continue;
-                }
-
-                let components = conflicts
-                    .iter()
-                    .map(|ty| format!("`{ty}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let components = match earlier_query.conflict_with(later_query) {
+                    None => continue,
+                    Some(Conflict::AllComponents) => "all components".to_owned(),
+                    Some(Conflict::Components(conflicts)) => format_components(&conflicts),
+                };
 
                 span_lint_and_then(
                     cx,
@@ -149,4 +165,13 @@ impl<'tcx> LateLintPass<'tcx> for QueryConflict {
             }
         }
     }
+}
+
+/// Formats a list of components for a diagnostic, such as "`A`, `B`".
+fn format_components(components: &[Ty<'_>]) -> String {
+    components
+        .iter()
+        .map(|ty| format!("`{ty}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

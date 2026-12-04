@@ -57,7 +57,7 @@
 use clippy_utils::sym::EXTRA_SYMBOLS as CLIPPY_SYMBOLS;
 // These are symbols that we use but are already interned by either the compiler or Clippy.
 pub use clippy_utils::sym::{app, filter};
-pub use rustc_span::sym::{bevy_ecs, bundle, message, plugin, reflect};
+pub use rustc_span::sym::{ParamSet, bevy_ecs, bundle, message, plugin, reflect};
 use rustc_span::{Symbol, symbol::PREDEFINED_SYMBOLS_COUNT};
 
 /// The starting offset used for the first Bevy-specific symbol.
@@ -116,32 +116,44 @@ macro_rules! declare_bevy_symbols {
 // `clippy_utils::sym`. Having duplicate symbols will cause the compiler to ICE! Also please keep
 // this list alphabetically sorted :)
 declare_bevy_symbols! {
+    Added,
+    AnyOf,
     App,
     Bundle,
     Camera,
+    Changed,
     Commands,
     Component,
     Deferred,
     DeferredWorld,
+    Entity,
     EntityCommands,
     EntityMut,
+    EntityRef,
     Event,
     FilteredEntityMut,
     FixedUpdate,
+    Has,
     Message,
     Messages,
     Mut,
     MutUntyped,
     NonSendMut,
+    Or,
     PartialReflect,
     Plugin,
+    Populated,
     PtrMut,
     Query,
+    QueryData,
+    Ref,
     Reflect,
     RelatedSpawner,
     RelatedSpawnerCommands,
     ResMut,
     Resource,
+    Single,
+    SystemParam,
     SystemSet,
     Update,
     With,
@@ -158,8 +170,10 @@ declare_bevy_symbols! {
     commands,
     component,
     deferred_world,
+    entity,
     entity_access,
     event,
+    fetch,
     init_resource,
     insert_resource,
     iter_current_update_messages,
