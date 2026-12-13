@@ -1,0 +1,64 @@
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/resource_entities.rs:37:5
+   |
+35 |     _a: Query<EntityMut>,
+   |     -------------------- resource also accessed here
+36 |
+37 |     _b: Res<R>,
+   |     ^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> tests/ui/resource_conflict/resource_entities.rs:6:9
+   |
+ 6 | #![deny(bevy::resource_conflict)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^
+help: add `Without<IsResource>` to `_a`
+   |
+35 |     _a: Query<EntityMut, Without<IsResource>>,
+   |                        +++++++++++++++++++++
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/resource_entities.rs:49:5
+   |
+47 |     _a: Query<EntityMut, Without<R>>,
+   |     -------------------------------- resource also accessed here
+48 |
+49 |     _b: Res<R>,
+   |     ^^^^^^^^^^
+   |
+help: add `Without<IsResource>` to `_a`
+   |
+47 -     _a: Query<EntityMut, Without<R>>,
+47 +     _a: Query<EntityMut, (Without<R>, Without<IsResource>)>,
+   |
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/resource_entities.rs:59:5
+   |
+57 |     _a: Query<EntityRef>,
+   |     -------------------- resource also accessed here
+58 |
+59 |     _b: ResMut<R>,
+   |     ^^^^^^^^^^^^^
+   |
+help: add `Without<IsResource>` to `_a`
+   |
+57 |     _a: Query<EntityRef, Without<IsResource>>,
+   |                        +++++++++++++++++++++
+
+error: `_b` accesses resource `R` in a way that conflicts with `_a`
+  --> tests/ui/resource_conflict/resource_entities.rs:67:5
+   |
+64 |     _a: Res<R>,
+   |     ---------- resource also accessed here
+...
+67 |     _b: Query<&mut R>,
+   |     ^^^^^^^^^^^^^^^^^
+   |
+help: add `Without<IsResource>` to `_b`
+   |
+67 |     _b: Query<&mut R, Without<IsResource>>,
+   |                     +++++++++++++++++++++
+
+error: aborting due to 4 previous errors
+

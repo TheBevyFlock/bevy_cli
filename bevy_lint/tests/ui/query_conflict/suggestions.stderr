@@ -1,0 +1,120 @@
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:47:5
+   |
+43 |     _a: Query<&mut A, With<Player>>,
+   |     ------------------------------- `A` also accessed here
+...
+47 |     _b: Query<&A>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+note: the lint level is defined here
+  --> tests/ui/query_conflict/suggestions.rs:5:9
+   |
+ 5 | #![deny(bevy::query_conflict)]
+   |         ^^^^^^^^^^^^^^^^^^^^
+help: add `Without<Player>` to `_b`
+   |
+47 |     _b: Query<&A, Without<Player>>,
+   |                 +++++++++++++++++
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:56:5
+   |
+52 |     _a: Query<&mut A, With<Player>>,
+   |     ------------------------------- `A` also accessed here
+...
+56 |     _b: Query<&A, With<Enemy>>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<Player>` to `_b`
+   |
+56 -     _b: Query<&A, With<Enemy>>,
+56 +     _b: Query<&A, (With<Enemy>, Without<Player>)>,
+   |
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:65:5
+   |
+61 |     _a: Query<&mut A, With<Player>>,
+   |     ------------------------------- `A` also accessed here
+...
+65 |     _b: Query<&A, (With<Enemy>, With<B>)>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<Player>` to `_b`
+   |
+65 |     _b: Query<&A, (With<Enemy>, With<B>, Without<Player>)>,
+   |                                        +++++++++++++++++
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:74:5
+   |
+70 |     _a: Query<(&mut A, &B)>,
+   |     ----------------------- `A` also accessed here
+...
+74 |     _b: Query<&A>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<B>` to `_b`
+   |
+74 |     _b: Query<&A, Without<B>>,
+   |                 ++++++++++++
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:83:5
+   |
+80 |     _a: Query<&mut A>,
+   |     ----------------- `A` also accessed here
+...
+83 |     _b: Query<&A, With<Player>>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<Player>` to `_a`
+   |
+80 |     _a: Query<&mut A, Without<Player>>,
+   |                     +++++++++++++++++
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:91:5
+   |
+88 |     _a: Query<&mut A>,
+   |     ----------------- `A` also accessed here
+...
+91 |     _b: Query<&A>,
+   |     ^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: `_b` accesses `A` in a way that conflicts with `_a`
+  --> tests/ui/query_conflict/suggestions.rs:99:5
+   |
+96 |     _a: MutA,
+   |     -------- `A` also accessed here
+...
+99 |     _b: Query<&A, With<Player>>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use a `ParamSet`, or add a `Without<..>` filter to make the queries disjoint
+
+error: `_b` accesses `Transform` in a way that conflicts with `_a`
+   --> tests/ui/query_conflict/suggestions.rs:108:5
+    |
+104 |     _a: Query<&mut Transform, With<Camera>>,
+    |     --------------------------------------- `Transform` also accessed here
+...
+108 |     _b: Query<&Transform>,
+    |     ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if both queries may access the same entity, use a `ParamSet` instead
+help: add `Without<Camera>` to `_b`
+    |
+108 |     _b: Query<&Transform, Without<Camera>>,
+    |                         +++++++++++++++++
+
+error: aborting due to 8 previous errors
+
