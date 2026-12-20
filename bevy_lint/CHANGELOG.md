@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 **All Changes**: [`lint-v0.6.0...main`](https://github.com/TheBevyFlock/bevy_cli/compare/lint-v0.6.0...main)
 
+### Added
+
+- Added lint `query_conflict` to `nursery` ([#TODO](https://github.com/TheBevyFlock/bevy_cli/pull/TODO))
+    - This checks for systems whose queries would panic with error B0001.
+- Added lint `resource_conflict` to `nursery` ([#TODO](https://github.com/TheBevyFlock/bevy_cli/pull/TODO))
+    - This checks for systems whose parameters would panic with error B0002.
+
 ## v0.6.0 - 2026-02-01
 
 **All Changes**: [`lint-v0.5.0...lint-v0.6.0`](https://github.com/TheBevyFlock/bevy_cli/compare/lint-v0.5.0...lint-v0.6.0)
